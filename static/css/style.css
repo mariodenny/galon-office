@@ -1,0 +1,136 @@
+:root {
+  --brand-primary: #0891b2;
+  --brand-primary-hover: #0e7490;
+  --brand-subtle: #ecfeff;
+  --app-bg: #f8fafc;
+}
+
+.bg-app {
+  background-color: var(--app-bg);
+}
+
+.app-container {
+  max-width: 960px;
+}
+
+.text-brand {
+  color: var(--brand-primary) !important;
+}
+
+.bg-brand-subtle {
+  background-color: var(--brand-subtle) !important;
+}
+
+.brand-icon {
+  width: 36px;
+  height: 36px;
+  background: linear-gradient(135deg, #06b6d4, #0284c7);
+  color: #ffffff;
+  font-size: 1.15rem;
+}
+
+.btn-brand {
+  background-color: var(--brand-primary);
+  border-color: var(--brand-primary);
+  color: #ffffff;
+}
+
+.btn-brand:hover,
+.btn-brand:focus,
+.btn-brand:active {
+  background-color: var(--brand-primary-hover) !important;
+  border-color: var(--brand-primary-hover) !important;
+  color: #ffffff !important;
+}
+
+.btn-outline-brand {
+  color: var(--brand-primary);
+  border-color: var(--brand-primary);
+}
+
+.btn-outline-brand:hover {
+  background-color: var(--brand-primary);
+  border-color: var(--brand-primary);
+  color: #ffffff;
+}
+
+.navbar .nav-link {
+  color: #475569;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.navbar .nav-link:hover {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+.navbar .nav-link.active {
+  background-color: var(--brand-subtle);
+  color: var(--brand-primary-hover);
+}
+
+.shadow-xs {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+.photo-preview-img {
+  max-height: 260px;
+  object-fit: contain;
+}
+
+.history-thumb {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.history-thumb:hover {
+  transform: scale(1.04);
+}
+
+.next-turn-card {
+  background: linear-gradient(135deg, #0891b2 0%, #0284c7 100%);
+  color: #ffffff;
+}
+
+.status-pill-next {
+  background-color: #cffafe;
+  color: #155e75;
+}
+
+.status-pill-latest {
+  background-color: #dcfce7;
+  color: #166534;
+}
+
+/* Mobile touch friendly sizing */
+@media (max-width: 576px) {
+  .form-select-lg,
+  .form-control-lg,
+  .btn-lg {
+    font-size: 1rem;
+    min-height: 50px;
+  }
+}
+
+.qr-image {
+  width: 240px;
+  height: 240px;
+}
+
+@media print {
+  nav.navbar,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+  body.bg-app {
+    background-color: #ffffff !important;
+  }
+  .qr-print-card {
+    box-shadow: none !important;
+    border: 2px solid #cbd5e1 !important;
+  }
+}

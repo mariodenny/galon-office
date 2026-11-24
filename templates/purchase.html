@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}Record Purchase — Office Gallon Tracker{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-md-8 col-lg-6">
+    <div class="card border-0 rounded-4 shadow-sm overflow-hidden">
+      <div class="card-header bg-brand-subtle border-0 px-4 py-3">
+        <div class="d-flex align-items-center gap-2">
+          <i class="bi bi-camera-fill text-brand fs-4"></i>
+          <div>
+            <h1 class="h5 mb-0 fw-bold text-dark">Record Gallon Purchase</h1>
+            <p class="text-muted small mb-0">Select your name and snap a quick photo of the new gallon.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="card-body p-4">
+        {% if next_employee %}
+          <div class="d-flex align-items-center justify-content-between bg-brand-subtle rounded-3 px-3 py-2 mb-4">
+            <div class="small">
+              <span class="text-muted">Next in rotation:</span>
+              <strong class="text-brand ms-1">{{ next_employee.name }}</strong>
+            </div>
+            <i class="bi bi-arrow-repeat text-brand"></i>
+          </div>
+        {% endif %}
+
+        {% if not employees %}
+          <div class="alert alert-warning rounded-3 mb-0">
+            No active employees found. Please add or activate employees first.
+          </div>
+        {% else %}
+          <form method="post" action="{{ url_for('purchase') }}" enctype="multipart/form-data" id="purchaseForm">
+            <input type="hidden" name="form_token" value="{{ form_token }}">
+
+            <!-- 1. Employee Selection -->
+            <div class="mb-4">
+              <label for="employee_id" class="form-label fw-semibold">
+                1. Purchased By <span class="text-danger">*</span>
+              </label>
+              <select class="form-select form-select-lg rounded-3" id="employee_id" name="employee_id" required>
+                <option value="" disabled {% if not selected_employee_id %}selected{% endif %}>Select your name...</option>
+                {% for emp in employees %}
+                  <option value="{{ emp.id }}" {% if selected_employee_id == emp.id %}selected{% endif %}>
+                    {{ emp.name }}
+                  </option>
+                {% endfor %}
+              </select>
+            </div>
+
+            <!-- 2. Automatic Server Timestamp -->
+            <div class="mb-4">
+              <label class="form-label fw-semibold">2. Purchase Date &amp; Time</label>
+              <div class="d-flex align-items-center gap-2 px-3 py-2 rounded-3 bg-light border text-secondary">
+                <i class="bi bi-clock-fill text-brand"></i>
+                <div>
+                  <div class="fw-medium text-dark">{{ current_wib }}</div>
+                  <div class="small text-muted">Recorded automatically on the server (Asia/Jakarta).</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 3. Gallon Photo Upload -->
+            <div class="mb-4">
+              <label for="photo" class="form-label fw-semibold">
+                3. Gallon Photo <span class="text-danger">*</span>
+              </label>
+              <input
+                class="form-control form-control-lg rounded-3"
+                type="file"
+                id="photo"
+                name="photo"
+                accept="image/jpeg,image/png,image/webp"
+                required
+              >
+              <div class="form-text">
+                Accepted formats: JPG, PNG, WEBP. Max size: 5 MB.
+              </div>
+              <div id="photoSizeError" class="text-danger small mt-2 d-none">
+                Selected photo exceeds 5 MB. Please choose a smaller image.
+              </div>
+
+              <!-- Live Preview -->
+              <div id="photoPreviewWrapper" class="mt-3 d-none">
+                <div class="border rounded-3 p-2 bg-light text-center">
+                  <img id="photoPreview" src="" alt="Selected gallon preview" class="img-fluid rounded-2 photo-preview-img">
+                </div>
+              </div>
+            </div>
+
+            <!-- 4. Submit Button -->
+            <div class="d-grid">
+              <button type="submit" id="submitBtn" class="btn btn-brand btn-lg rounded-3 py-3 fw-semibold">
+                <span class="submit-label"><i class="bi bi-check2-circle me-1"></i> Submit Purchase</span>
+                <span class="submit-loading d-none">
+                  <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                  Uploading &amp; Saving...
+                </span>
+              </button>
+            </div>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

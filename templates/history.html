@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Purchase History — Office Gallon Tracker{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+  <div>
+    <h1 class="h4 fw-bold mb-0">Purchase History</h1>
+    <p class="text-muted small mb-0">Sorted by newest gallon purchase first. Tap any thumbnail to enlarge.</p>
+  </div>
+  <a href="{{ url_for('purchase') }}" class="btn btn-brand rounded-3">
+    <i class="bi bi-plus-circle me-1"></i> Record Purchase
+  </a>
+</div>
+
+{% if not purchases %}
+  <div class="card border-0 rounded-4 shadow-sm p-5 text-center">
+    <div class="text-brand display-5 mb-2"><i class="bi bi-droplet"></i></div>
+    <h2 class="h5 fw-bold">No Purchases Recorded Yet</h2>
+    <p class="text-muted mb-3">Once someone records the first office gallon purchase, it will appear here.</p>
+    <div>
+      <a href="{{ url_for('purchase') }}" class="btn btn-brand rounded-3 px-4">Record First Gallon</a>
+    </div>
+  </div>
+{% else %}
+  <div class="card border-0 rounded-4 shadow-sm overflow-hidden">
+    <div class="list-group list-group-flush">
+      {% for item in purchases %}
+        <div class="list-group-item p-3 p-sm-4">
+          <div class="d-flex align-items-center gap-3">
+            <!-- Thumbnail triggers Full-Size Photo Modal -->
+            <button
+              type="button"
+              class="btn p-0 border-0 flex-shrink-0"
+              data-bs-toggle="modal"
+              data-bs-target="#photoPreviewModal"
+              data-photo-src="{{ url_for('uploaded_file', filename=item.photo_filename) }}"
+              data-photo-caption="{{ item.employee_name }} — {{ item.purchased_display }}"
+              aria-label="Preview gallon photo for {{ item.employee_name }}"
+            >
+              <img
+                src="{{ url_for('uploaded_file', filename=item.photo_filename) }}"
+                alt="Gallon purchased by {{ item.employee_name }}"
+                class="rounded-3 border history-thumb"
+                loading="lazy"
+              >
+            </button>
+
+            <div class="flex-grow-1 min-w-0">
+              <div class="d-flex justify-content-between align-items-start gap-2">
+                <h2 class="h6 fw-bold mb-1 text-truncate">{{ item.employee_name }}</h2>
+                <span class="badge bg-light text-secondary border rounded-pill flex-shrink-0">{{ item.time_ago }}</span>
+              </div>
+              <div class="text-muted small mb-2">
+                <i class="bi bi-calendar3 me-1"></i> {{ item.purchased_display }}
+              </div>
+              <a href="{{ url_for('purchase_detail', purchase_id=item.id) }}" class="small text-brand text-decoration-none fw-medium">
+                View Details <i class="bi bi-chevron-right"></i>
+              </a>
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Full-Size Photo Preview Modal -->
+  <div class="modal fade" id="photoPreviewModal" tabindex="-1" aria-labelledby="photoPreviewModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+      <div class="modal-content border-0 rounded-4 overflow-hidden">
+        <div class="modal-header border-bottom px-4 py-3">
+          <h3 class="modal-title h6 fw-bold mb-0" id="modalPhotoCaption">Gallon Photo</h3>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body bg-dark text-center p-2 p-sm-3">
+          <img id="modalFullPhoto" src="" alt="Full-size gallon photo" class="img-fluid rounded-2" style="max-height: 75vh;">
+        </div>
+      </div>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}
+

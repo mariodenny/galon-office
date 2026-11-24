@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}Manage Employees — Office Gallon Tracker{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <!-- Current Employees & Edit Forms -->
+  <div class="col-12 col-lg-7">
+    <div class="card border-0 rounded-4 shadow-sm">
+      <div class="card-header bg-white border-bottom px-4 py-3">
+        <h1 class="h5 fw-bold mb-0">Rotation Members</h1>
+        <p class="text-muted small mb-0">Edit employee names or toggle whether they are active in the water-gallon rotation.</p>
+      </div>
+
+      <div class="list-group list-group-flush rounded-bottom-4">
+        {% for emp in employees %}
+          <div class="list-group-item p-3 p-sm-4">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <div class="d-flex align-items-center gap-2">
+                <span class="badge rounded-pill {% if emp.is_active %}bg-brand-subtle text-brand{% else %}bg-secondary-subtle text-secondary{% endif %}">
+                  {% if emp.is_active %}Active{% else %}Inactive{% endif %}
+                </span>
+                <span class="text-muted small">{{ emp.purchase_count }} purchase{{ '' if emp.purchase_count == 1 else 's' }}</span>
+              </div>
+
+              <!-- Toggle Active / Inactive -->
+              <form method="post" action="{{ url_for('update_employee', employee_id=emp.id) }}" class="d-inline">
+                <input type="hidden" name="form_token" value="{{ form_token }}">
+                <input type="hidden" name="action" value="toggle_active">
+                <button type="submit" class="btn btn-sm {% if emp.is_active %}btn-outline-secondary{% else %}btn-outline-success{% endif %} rounded-3">
+                  {% if emp.is_active %}Deactivate{% else %}Activate{% endif %}
+                </button>
+              </form>
+            </div>
+
+            <!-- Rename Employee -->
+            <form method="post" action="{{ url_for('update_employee', employee_id=emp.id) }}" class="d-flex gap-2">
+              <input type="hidden" name="form_token" value="{{ form_token }}">
+              <input type="hidden" name="action" value="rename">
+              <input
+                type="text"
+                name="name"
+                value="{{ emp.name }}"
+                maxlength="100"
+                required
+                class="form-control rounded-3"
+                aria-label="Employee name for ID {{ emp.id }}"
+              >
+              <button type="submit" class="btn btn-brand rounded-3 px-3 flex-shrink-0">
+                Save
+              </button>
+            </form>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Add New Employee -->
+  <div class="col-12 col-lg-5">
+    <div class="card border-0 rounded-4 shadow-sm">
+      <div class="card-header bg-brand-subtle border-0 px-4 py-3">
+        <h2 class="h6 fw-bold mb-0 text-dark">
+          <i class="bi bi-person-plus-fill text-brand me-1"></i> Add Employee
+        </h2>
+      </div>
+      <div class="card-body p-4">
+        <form method="post" action="{{ url_for('admin_employees') }}">
+          <input type="hidden" name="form_token" value="{{ form_token }}">
+          <div class="mb-3">
+            <label for="newEmployeeName" class="form-label fw-semibold">Full Name / Nickname</label>
+            <input
+              type="text"
+              class="form-control form-control-lg rounded-3"
+              id="newEmployeeName"
+              name="name"
+              placeholder="e.g. Budi"
+              maxlength="100"
+              required
+            >
+          </div>
+          <div class="d-grid">
+            <button type="submit" class="btn btn-brand btn-lg rounded-3 fw-semibold">
+              <i class="bi bi-plus-lg me-1"></i> Add to Rotation
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+

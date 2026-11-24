@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}QR Code Access — Office Gallon Tracker{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-md-8 col-lg-6">
+    <!-- Printable QR Poster Card -->
+    <div class="card border-0 rounded-4 shadow-sm text-center p-4 p-sm-5 qr-print-card">
+      <div class="mb-2">
+        <span class="badge bg-brand-subtle text-brand rounded-pill px-3 py-2 fw-semibold">
+          <i class="bi bi-droplet-half me-1"></i> Office Gallon Tracker
+        </span>
+      </div>
+
+      <h1 class="h3 fw-bold mb-2">Bought a New Water Gallon?</h1>
+      <p class="text-muted mb-4">
+        Scan with your phone camera to record your purchase in seconds.
+      </p>
+
+      <div class="d-inline-block mx-auto p-3 bg-white border rounded-4 shadow-xs mb-3">
+        <img
+          src="{{ url_for('admin_qr_image', base_url=custom_base if custom_base else None) }}"
+          alt="QR code linking directly to purchase recording page"
+          class="img-fluid qr-image"
+        >
+      </div>
+
+      <div class="small text-muted mb-4 text-break">
+        Redirects directly to: <a href="{{ target_url }}" class="text-brand fw-medium">{{ target_url }}</a>
+      </div>
+
+      <div class="d-grid gap-2 d-sm-flex justify-content-sm-center no-print">
+        <a
+          href="{{ url_for('admin_qr_image', download=1, base_url=custom_base if custom_base else None) }}"
+          class="btn btn-brand btn-lg rounded-3 px-4"
+        >
+          <i class="bi bi-download me-1"></i> Download QR (PNG)
+        </a>
+        <button type="button" onclick="window.print()" class="btn btn-outline-secondary btn-lg rounded-3 px-4">
+          <i class="bi bi-printer me-1"></i> Print Sign
+        </button>
+      </div>
+    </div>
+
+    <!-- Optional Base URL Override (useful when testing on local Wi-Fi before deployment) -->
+    <div class="card border-0 rounded-4 shadow-xs mt-3 no-print">
+      <div class="card-body p-3 p-sm-4">
+        <form method="get" action="{{ url_for('admin_qr') }}" class="row g-2 align-items-end">
+          <div class="col-12 col-sm-8">
+            <label for="baseUrlInput" class="form-label small fw-semibold mb-1">
+              Custom Domain / Base URL (optional)
+            </label>
+            <input
+              type="url"
+              class="form-control form-control-sm rounded-3"
+              id="baseUrlInput"
+              name="base_url"
+              value="{{ custom_base }}"
+              placeholder="https://yourusername.pythonanywhere.com"
+            >
+          </div>
+          <div class="col-12 col-sm-4 d-grid">
+            <button type="submit" class="btn btn-sm btn-outline-brand rounded-3 py-2">
+              Update QR URL
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
