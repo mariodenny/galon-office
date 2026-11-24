@@ -61,30 +61,91 @@
               </div>
             </div>
 
-            <!-- 3. Gallon Photo Upload -->
+            <!-- 3. Gallon Photo: Direct Camera Capture + Optional File Upload -->
             <div class="mb-4">
-              <label for="photo" class="form-label fw-semibold">
+              <label class="form-label fw-semibold d-block">
                 3. Gallon Photo <span class="text-danger">*</span>
               </label>
+
+              <!-- Actual form file input populated by camera capture or gallery picker -->
               <input
-                class="form-control form-control-lg rounded-3"
+                class="d-none"
                 type="file"
                 id="photo"
                 name="photo"
                 accept="image/jpeg,image/png,image/webp"
-                required
               >
-              <div class="form-text">
-                Accepted formats: JPG, PNG, WEBP. Max size: 5 MB.
-              </div>
-              <div id="photoSizeError" class="text-danger small mt-2 d-none">
-                Selected photo exceeds 5 MB. Please choose a smaller image.
+              <!-- Native OS rear-camera fallback input -->
+              <input
+                class="d-none"
+                type="file"
+                id="nativeCameraInput"
+                accept="image/*"
+                capture="environment"
+              >
+              <!-- Gallery / file picker input -->
+              <input
+                class="d-none"
+                type="file"
+                id="galleryInput"
+                accept="image/*"
+              >
+
+              <!-- Action Buttons (shown when live camera is closed) -->
+              <div id="photoActionButtons" class="row g-2">
+                <div class="col-12 col-sm-7">
+                  <button type="button" id="openCameraBtn" class="btn btn-outline-brand btn-lg w-100 rounded-3 py-3 fw-semibold">
+                    <i class="bi bi-camera-fill me-1"></i> Take Photo
+                  </button>
+                </div>
+                <div class="col-12 col-sm-5">
+                  <button type="button" id="uploadGalleryBtn" class="btn btn-outline-secondary btn-lg w-100 rounded-3 py-3">
+                    <i class="bi bi-image me-1"></i> Upload File
+                  </button>
+                </div>
               </div>
 
-              <!-- Live Preview -->
+              <!-- Live In-Browser Camera Viewfinder -->
+              <div id="cameraContainer" class="mt-2 d-none">
+                <div class="camera-frame rounded-4 overflow-hidden bg-dark position-relative text-center">
+                  <video id="cameraVideo" class="w-100 d-block camera-video" autoplay playsinline muted></video>
+                </div>
+                <div class="d-flex gap-2 mt-2">
+                  <button type="button" id="capturePhotoBtn" class="btn btn-brand btn-lg flex-grow-1 rounded-3 fw-semibold">
+                    <i class="bi bi-record-circle me-1"></i> Capture Photo
+                  </button>
+                  <button type="button" id="switchCameraBtn" class="btn btn-outline-secondary rounded-3 px-3" title="Switch front/back camera" aria-label="Switch camera">
+                    <i class="bi bi-arrow-repeat fs-5"></i>
+                  </button>
+                  <button type="button" id="closeCameraBtn" class="btn btn-outline-danger rounded-3 px-3" title="Close camera" aria-label="Close camera">
+                    <i class="bi bi-x-lg"></i>
+                  </button>
+                </div>
+              </div>
+
+              <div class="form-text mt-2">
+                Snap directly with your camera or choose from gallery (JPG, PNG, WEBP — max 5 MB, auto-compressed).
+              </div>
+
+              <div id="photoRequiredError" class="alert alert-danger py-2 px-3 small mt-2 mb-0 rounded-3 d-none">
+                <i class="bi bi-exclamation-circle me-1"></i> Please take a photo or choose an image first.
+              </div>
+              <div id="photoSizeError" class="alert alert-danger py-2 px-3 small mt-2 mb-0 rounded-3 d-none">
+                <i class="bi bi-exclamation-circle me-1"></i> Selected photo exceeds 5 MB. Please try taking the photo again.
+              </div>
+
+              <!-- Captured / Selected Photo Preview -->
               <div id="photoPreviewWrapper" class="mt-3 d-none">
                 <div class="border rounded-3 p-2 bg-light text-center">
                   <img id="photoPreview" src="" alt="Selected gallon preview" class="img-fluid rounded-2 photo-preview-img">
+                  <div class="d-flex justify-content-between align-items-center mt-2 px-1">
+                    <span id="photoInfoBadge" class="badge bg-success-subtle text-success rounded-pill">
+                      <i class="bi bi-check-circle-fill me-1"></i> Photo ready
+                    </span>
+                    <button type="button" id="retakePhotoBtn" class="btn btn-sm btn-link text-brand text-decoration-none fw-semibold p-0">
+                      <i class="bi bi-camera me-1"></i> Retake Photo
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>

@@ -78,6 +78,15 @@
   object-fit: contain;
 }
 
+.camera-frame {
+  max-height: 360px;
+}
+
+.camera-video {
+  max-height: 360px;
+  object-fit: cover;
+}
+
 .history-thumb {
   width: 72px;
   height: 72px;

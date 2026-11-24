@@ -189,6 +189,15 @@ class Phase1TestCase(unittest.TestCase):
         self.assertEqual(count, 1)
 
 
+    def test_purchase_page_renders_direct_camera_capture_controls(self):
+        resp = self.client.get("/purchase")
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn('id="openCameraBtn"', html)
+        self.assertIn('id="cameraVideo"', html)
+        self.assertIn('capture="environment"', html)
+
+
 if __name__ == "__main__":
     unittest.main()
 
