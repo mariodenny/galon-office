@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS employees (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name VARCHAR(100) NOT NULL,
     is_active BOOLEAN NOT NULL DEFAULT 1,
+    sort_order INTEGER NOT NULL DEFAULT 0,
     created_at DATETIME NOT NULL
 );
 
@@ -78,12 +79,36 @@ def init_db(app) -> None:
         conn.execute("PRAGMA foreign_keys = ON")
         conn.executescript(SCHEMA_SQL)
 
+        # Safe in-place migration for existing databases created before sort_order existed
+        columns = {
+            row["name"] for row in conn.execute("PRAGMA table_info(employees)").fetchall()
+        }
+        if "sort_order" not in columns:
+            conn.execute("ALTER TABLE employees ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")
+            rows = conn.execute("SELECT id FROM employees ORDER BY id ASC").fetchall()
+            conn.executemany(
+                "UPDATE employees SET sort_order = ? WHERE id = ?",
+                [(idx, row["id"]) for idx, row in enumerate(rows, start=1)],
+            )
+        else:
+            missing_order = conn.execute(
+                "SELECT id FROM employees WHERE sort_order <= 0 ORDER BY id ASC"
+            ).fetchall()
+            if missing_order:
+                max_order = conn.execute(
+                    "SELECT COALESCE(MAX(sort_order), 0) AS max_ord FROM employees"
+                ).fetchone()["max_ord"]
+                conn.executemany(
+                    "UPDATE employees SET sort_order = ? WHERE id = ?",
+                    [(max_order + idx, row["id"]) for idx, row in enumerate(missing_order, start=1)],
+                )
+
         existing_count = conn.execute("SELECT COUNT(*) AS cnt FROM employees").fetchone()["cnt"]
         if existing_count == 0:
             timestamp = format_db_timestamp()
             conn.executemany(
-                "INSERT INTO employees (name, is_active, created_at) VALUES (?, 1, ?)",
-                [(name, timestamp) for name in DEFAULT_EMPLOYEES],
+                "INSERT INTO employees (name, is_active, sort_order, created_at) VALUES (?, 1, ?, ?)",
+                [(name, idx, timestamp) for idx, name in enumerate(DEFAULT_EMPLOYEES, start=1)],
             )
         conn.commit()
     finally:

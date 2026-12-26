@@ -129,6 +129,36 @@
   height: 240px;
 }
 
+.drag-handle {
+  width: 38px;
+  height: 44px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.drag-handle:active {
+  cursor: grabbing;
+}
+
+.employee-item {
+  transition: background-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+}
+
+.employee-item.is-dragging {
+  position: relative;
+  z-index: 20;
+  background-color: #ffffff !important;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+  border-radius: 0.75rem;
+  opacity: 0.96;
+}
+
+.employee-item.is-inactive {
+  opacity: 0.72;
+}
+
 @media print {
   nav.navbar,
   footer,

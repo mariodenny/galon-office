@@ -321,4 +321,284 @@ document.addEventListener("DOMContentLoaded", function () {
       if (modalCaption) modalCaption.textContent = caption;
     });
   }
+
+  // Drag-and-drop & arrow reordering for employee rotation list (/admin/employees)
+  const sortableList = document.getElementById("employeeSortableList");
+  if (sortableList) {
+    const reorderUrl = sortableList.getAttribute("data-reorder-url");
+    const reorderToken = sortableList.getAttribute("data-reorder-token");
+    const statusText = document.getElementById("reorderStatusText");
+    const summaryNextName = document.getElementById("summaryNextName");
+    const summaryNextPos = document.getElementById("summaryNextPos");
+
+    let savedOrderIds = getCurrentOrderIds();
+    let draggingItem = null;
+    let dragStartY = 0;
+    let isSaving = false;
+
+    function getItems() {
+      return Array.from(sortableList.querySelectorAll(".employee-item"));
+    }
+
+    function getCurrentOrderIds() {
+      return getItems().map(function (el) {
+        return Number(el.getAttribute("data-employee-id"));
+      });
+    }
+
+    function arraysEqual(a, b) {
+      if (a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i++) {
+        if (a[i] !== b[i]) return false;
+      }
+      return true;
+    }
+
+    function showReorderStatus(message, toneClass) {
+      if (!statusText) return;
+      statusText.className = "small fw-medium " + toneClass;
+      statusText.textContent = message;
+    }
+
+    function restoreOrder(orderIds) {
+      const itemMap = new Map();
+      getItems().forEach(function (el) {
+        itemMap.set(Number(el.getAttribute("data-employee-id")), el);
+      });
+      orderIds.forEach(function (id) {
+        const el = itemMap.get(id);
+        if (el) sortableList.appendChild(el);
+      });
+      refreshRotationPreview();
+    }
+
+    function refreshRotationPreview() {
+      const items = getItems();
+      const activeItems = items.filter(function (el) {
+        return el.getAttribute("data-is-active") === "1";
+      });
+
+      // Compute who is next in rotation (mirrors backend calculate_rotation_state)
+      let nextItem = null;
+      let nextPos = 0;
+      const latestIdx = items.findIndex(function (el) {
+        return el.getAttribute("data-is-latest") === "1";
+      });
+
+      if (activeItems.length > 0) {
+        if (latestIdx === -1) {
+          nextItem = activeItems[0];
+        } else {
+          const wrapped = items.slice(latestIdx + 1).concat(items.slice(0, latestIdx));
+          nextItem =
+            wrapped.find(function (el) {
+              return el.getAttribute("data-is-active") === "1";
+            }) || activeItems[0];
+        }
+        nextPos = activeItems.indexOf(nextItem) + 1;
+      }
+
+      let activeCounter = 0;
+      items.forEach(function (el, idx) {
+        const isActive = el.getAttribute("data-is-active") === "1";
+        const isNext = el === nextItem;
+
+        el.classList.toggle("bg-brand-subtle", isNext);
+        el.classList.toggle("bg-opacity-50", isNext);
+
+        const orderBadge = el.querySelector(".employee-order-badge");
+        if (orderBadge) {
+          if (isActive) {
+            activeCounter += 1;
+            orderBadge.textContent = "#" + activeCounter;
+          } else {
+            orderBadge.textContent = "Off";
+          }
+          orderBadge.classList.toggle("bg-info", isNext);
+          orderBadge.classList.toggle("text-dark", isNext);
+          orderBadge.classList.toggle("bg-secondary-subtle", isActive && !isNext);
+          orderBadge.classList.toggle("text-secondary", isActive && !isNext);
+          orderBadge.classList.toggle("bg-light", !isActive);
+          orderBadge.classList.toggle("text-muted", !isActive);
+          orderBadge.classList.toggle("border", !isActive);
+        }
+
+        const nextBadge = el.querySelector(".employee-next-badge");
+        if (nextBadge) {
+          nextBadge.classList.toggle("d-none", !isNext);
+        }
+
+        const upBtn = el.querySelector(".move-up-btn");
+        const downBtn = el.querySelector(".move-down-btn");
+        if (upBtn) upBtn.disabled = idx === 0;
+        if (downBtn) downBtn.disabled = idx === items.length - 1;
+      });
+
+      if (summaryNextName) {
+        summaryNextName.textContent = nextItem
+          ? nextItem.getAttribute("data-employee-name") || "None"
+          : "None";
+      }
+      if (summaryNextPos) {
+        summaryNextPos.textContent = nextItem
+          ? "(Turn " + nextPos + " of " + activeItems.length + ")"
+          : "";
+      }
+    }
+
+    async function persistOrder() {
+      const currentOrder = getCurrentOrderIds();
+      if (arraysEqual(currentOrder, savedOrderIds) || isSaving) {
+        return;
+      }
+
+      isSaving = true;
+      showReorderStatus("Saving...", "text-muted");
+
+      try {
+        const resp = await fetch(reorderUrl, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-Token": reorderToken || "",
+          },
+          body: JSON.stringify({
+            order: currentOrder,
+            token: reorderToken,
+          }),
+        });
+        const data = await resp.json().catch(function () {
+          return {};
+        });
+
+        if (!resp.ok || !data.ok) {
+          restoreOrder(savedOrderIds);
+          showReorderStatus(data.error || "Failed to save order.", "text-danger");
+          return;
+        }
+
+        savedOrderIds = Array.isArray(data.order) ? data.order.map(Number) : currentOrder;
+        refreshRotationPreview();
+        showReorderStatus(
+          data.next_employee_name
+            ? "Saved! Next: " + data.next_employee_name
+            : "Rotation saved!",
+          "text-success"
+        );
+      } catch (_err) {
+        restoreOrder(savedOrderIds);
+        showReorderStatus("Network error while saving order.", "text-danger");
+      } finally {
+        isSaving = false;
+        // If user dragged again while a save was in flight, save the latest order
+        if (!arraysEqual(getCurrentOrderIds(), savedOrderIds)) {
+          persistOrder();
+        }
+      }
+    }
+
+    // Pointer-based drag & drop (works on both desktop mouse and mobile touch)
+    sortableList.addEventListener("pointerdown", function (event) {
+      const handle = event.target.closest(".drag-handle");
+      if (!handle) return;
+      if (event.button !== undefined && event.button !== 0 && event.pointerType === "mouse") {
+        return;
+      }
+
+      const item = handle.closest(".employee-item");
+      if (!item) return;
+
+      event.preventDefault();
+      draggingItem = item;
+      dragStartY = event.clientY;
+      draggingItem.classList.add("is-dragging");
+      if (handle.setPointerCapture) {
+        try {
+          handle.setPointerCapture(event.pointerId);
+        } catch (_err) {
+          // Ignore browsers that reject synthetic pointer capture
+        }
+      }
+
+      function onPointerMove(moveEvent) {
+        if (!draggingItem) return;
+        const deltaY = moveEvent.clientY - dragStartY;
+        draggingItem.style.transform = "translateY(" + deltaY + "px)";
+
+        const siblings = getItems().filter(function (el) {
+          return el !== draggingItem;
+        });
+
+        for (let i = 0; i < siblings.length; i++) {
+          const sibling = siblings[i];
+          const rect = sibling.getBoundingClientRect();
+          const midY = rect.top + rect.height / 2;
+
+          if (
+            moveEvent.clientY < midY &&
+            sibling.compareDocumentPosition(draggingItem) & Node.DOCUMENT_POSITION_FOLLOWING
+          ) {
+            const beforeTop = draggingItem.offsetTop;
+            sortableList.insertBefore(draggingItem, sibling);
+            dragStartY += draggingItem.offsetTop - beforeTop;
+            draggingItem.style.transform = "translateY(" + (moveEvent.clientY - dragStartY) + "px)";
+            refreshRotationPreview();
+            break;
+          }
+          if (
+            moveEvent.clientY > midY &&
+            sibling.compareDocumentPosition(draggingItem) & Node.DOCUMENT_POSITION_PRECEDING
+          ) {
+            const beforeTop = draggingItem.offsetTop;
+            sortableList.insertBefore(draggingItem, sibling.nextSibling);
+            dragStartY += draggingItem.offsetTop - beforeTop;
+            draggingItem.style.transform = "translateY(" + (moveEvent.clientY - dragStartY) + "px)";
+            refreshRotationPreview();
+            break;
+          }
+        }
+      }
+
+      function onPointerEnd() {
+        if (!draggingItem) return;
+        draggingItem.style.transform = "";
+        draggingItem.classList.remove("is-dragging");
+        draggingItem = null;
+
+        document.removeEventListener("pointermove", onPointerMove);
+        document.removeEventListener("pointerup", onPointerEnd);
+        document.removeEventListener("pointercancel", onPointerEnd);
+
+        refreshRotationPreview();
+        persistOrder();
+      }
+
+      document.addEventListener("pointermove", onPointerMove);
+      document.addEventListener("pointerup", onPointerEnd);
+      document.addEventListener("pointercancel", onPointerEnd);
+    });
+
+    // Up / Down arrow button fallback
+    sortableList.addEventListener("click", function (event) {
+      const upBtn = event.target.closest(".move-up-btn");
+      const downBtn = event.target.closest(".move-down-btn");
+      if (!upBtn && !downBtn) return;
+
+      const item = event.target.closest(".employee-item");
+      if (!item) return;
+
+      if (upBtn && item.previousElementSibling) {
+        sortableList.insertBefore(item, item.previousElementSibling);
+      } else if (downBtn && item.nextElementSibling) {
+        sortableList.insertBefore(item.nextElementSibling, item);
+      } else {
+        return;
+      }
+
+      refreshRotationPreview();
+      persistOrder();
+    });
+
+    refreshRotationPreview();
+  }
 });

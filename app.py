@@ -1,5 +1,7 @@
+import hmac
 import io
 import os
+import secrets
 import uuid
 from datetime import datetime
 from urllib.parse import urlparse
@@ -9,6 +11,7 @@ from flask import (
     Flask,
     abort,
     flash,
+    jsonify,
     redirect,
     render_template,
     request,
@@ -80,15 +83,15 @@ def format_time_ago(ts_str: str | None, reference: datetime | None = None) -> st
 
 def calculate_rotation_state(db) -> dict:
     """
-    Calculate current rotation and employee statuses purely from actual purchase history.
-    Sequential order follows active employees ordered by id ASC:
-      Emp 1 -> Emp 2 -> Emp 3 -> Emp 1
+    Calculate current rotation and employee statuses purely from actual purchase history
+    and the configured employee rotation order (sort_order ASC, id ASC).
     """
     now = now_wib()
 
-    active_employees = db.execute(
-        "SELECT id, name, is_active, created_at FROM employees WHERE is_active = 1 ORDER BY id ASC"
+    all_employees = db.execute(
+        "SELECT id, name, is_active, sort_order, created_at FROM employees ORDER BY sort_order ASC, id ASC"
     ).fetchall()
+    active_employees = [emp for emp in all_employees if emp["is_active"]]
 
     total_purchases = db.execute("SELECT COUNT(*) AS cnt FROM purchases").fetchone()["cnt"]
 
@@ -125,13 +128,20 @@ def calculate_rotation_state(db) -> dict:
         if latest_purchase is None:
             next_idx = 0
         else:
-            active_ids = [emp["id"] for emp in active_employees]
             last_emp_id = latest_purchase["employee_id"]
+            all_ids = [emp["id"] for emp in all_employees]
+            active_ids = [emp["id"] for emp in active_employees]
+
             if last_emp_id in active_ids:
                 next_idx = (active_ids.index(last_emp_id) + 1) % rotation_total
+            elif last_emp_id in all_ids:
+                # If the latest purchaser was deactivated, pick the next active employee after them in sort order
+                last_full_idx = all_ids.index(last_emp_id)
+                wrapped = all_employees[last_full_idx + 1 :] + all_employees[:last_full_idx]
+                next_active = next((emp for emp in wrapped if emp["is_active"]), active_employees[0])
+                next_idx = active_ids.index(next_active["id"])
             else:
-                higher_indices = [i for i, eid in enumerate(active_ids) if eid > last_emp_id]
-                next_idx = higher_indices[0] if higher_indices else 0
+                next_idx = 0
 
         next_employee = active_employees[next_idx]
         rotation_position = next_idx + 1
@@ -191,6 +201,24 @@ def consume_form_token(token: str, bucket: str = "purchase_tokens") -> bool:
     session[bucket] = tokens
     session.modified = True
     return True
+
+
+def get_reorder_token() -> str:
+    """Return a stable per-session CSRF token for drag-and-drop reorder requests."""
+    token = session.get("reorder_token")
+    if not token:
+        token = secrets.token_hex(32)
+        session["reorder_token"] = token
+        session.modified = True
+    return token
+
+
+def verify_reorder_token(provided: str) -> bool:
+    """Verify the session CSRF token for reorder requests in constant time."""
+    expected = session.get("reorder_token", "")
+    if not expected or not provided or not isinstance(provided, str):
+        return False
+    return hmac.compare_digest(expected, provided)
 
 
 def validate_and_save_photo(
@@ -353,7 +381,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     def purchase():
         db = get_db()
         active_employees = db.execute(
-            "SELECT id, name FROM employees WHERE is_active = 1 ORDER BY id ASC"
+            "SELECT id, name FROM employees WHERE is_active = 1 ORDER BY sort_order ASC, id ASC"
         ).fetchall()
         rotation = calculate_rotation_state(db)
         next_emp = rotation["next_employee"]
@@ -536,29 +564,115 @@ def create_app(test_config: dict | None = None) -> Flask:
                 flash(f"An employee named '{name}' already exists.", "danger")
                 return redirect(url_for("admin_employees")), 303
 
+            max_order = db.execute(
+                "SELECT COALESCE(MAX(sort_order), 0) AS max_ord FROM employees"
+            ).fetchone()["max_ord"]
             ts_str = format_db_timestamp()
             db.execute(
-                "INSERT INTO employees (name, is_active, created_at) VALUES (?, 1, ?)",
-                (name, ts_str),
+                "INSERT INTO employees (name, is_active, sort_order, created_at) VALUES (?, 1, ?, ?)",
+                (name, max_order + 1, ts_str),
             )
             db.commit()
             flash(f"Added employee '{name}' to the rotation.", "success")
             return redirect(url_for("admin_employees")), 303
 
-        employees = db.execute(
+        rotation_state = calculate_rotation_state(db)
+        latest_purchase = rotation_state["latest_purchase"]
+        next_employee = rotation_state["next_employee"]
+
+        raw_employees = db.execute(
             """
-            SELECT e.id, e.name, e.is_active, e.created_at,
+            SELECT e.id, e.name, e.is_active, e.sort_order, e.created_at,
                    COUNT(p.id) AS purchase_count
             FROM employees e
             LEFT JOIN purchases p ON p.employee_id = e.id
             GROUP BY e.id
-            ORDER BY e.id ASC
+            ORDER BY e.sort_order ASC, e.id ASC
             """
         ).fetchall()
+
+        employees = []
+        active_pos = 0
+        for row in raw_employees:
+            order_num = None
+            if row["is_active"]:
+                active_pos += 1
+                order_num = active_pos
+            employees.append(
+                {
+                    "id": row["id"],
+                    "name": row["name"],
+                    "is_active": row["is_active"],
+                    "sort_order": row["sort_order"],
+                    "purchase_count": row["purchase_count"],
+                    "order_num": order_num,
+                    "is_latest": bool(latest_purchase and latest_purchase["employee_id"] == row["id"]),
+                    "is_next": bool(next_employee and next_employee["id"] == row["id"]),
+                }
+            )
+
         return render_template(
             "employees.html",
             employees=employees,
+            rotation_state=rotation_state,
             form_token=issue_form_token(bucket="admin_tokens"),
+            reorder_token=get_reorder_token(),
+        )
+
+    @app.post("/admin/employees/reorder")
+    def reorder_employees():
+        payload = request.get_json(silent=True) or {}
+        token = payload.get("token") or request.headers.get("X-CSRF-Token", "")
+        if not verify_reorder_token(token):
+            return jsonify({"ok": False, "error": "Session expired. Please reload the page and try again."}), 403
+
+        raw_order = payload.get("order")
+        if not isinstance(raw_order, list) or not raw_order:
+            return jsonify({"ok": False, "error": "Invalid rotation order payload."}), 400
+
+        try:
+            ordered_ids = [int(eid) for eid in raw_order if not isinstance(eid, bool)]
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "Employee IDs must be valid integers."}), 400
+
+        if len(ordered_ids) != len(raw_order) or len(set(ordered_ids)) != len(ordered_ids):
+            return jsonify({"ok": False, "error": "Rotation order contains invalid or duplicate entries."}), 400
+
+        db = get_db()
+        existing_ids = {
+            row["id"] for row in db.execute("SELECT id FROM employees").fetchall()
+        }
+        if set(ordered_ids) != existing_ids:
+            return jsonify(
+                {
+                    "ok": False,
+                    "error": "Employee list has changed. Please reload the page and try reordering again.",
+                }
+            ), 400
+
+        db.executemany(
+            "UPDATE employees SET sort_order = ? WHERE id = ?",
+            [(idx, emp_id) for idx, emp_id in enumerate(ordered_ids, start=1)],
+        )
+        db.commit()
+
+        state = calculate_rotation_state(db)
+        next_emp = state["next_employee"]
+        return jsonify(
+            {
+                "ok": True,
+                "message": (
+                    f"Rotation saved — Next: {next_emp['name']} "
+                    f"(Turn {state['rotation_position']} of {state['rotation_total']})"
+                    if next_emp
+                    else "Rotation order saved."
+                ),
+                "order": ordered_ids,
+                "next_employee_id": next_emp["id"] if next_emp else None,
+                "next_employee_name": next_emp["name"] if next_emp else None,
+                "rotation_position": state["rotation_position"],
+                "rotation_total": state["rotation_total"],
+            }
         )
 
     @app.post("/admin/employees/<int:employee_id>")
