@@ -24,6 +24,12 @@ def build_config_dict() -> dict:
         os.environ.get("UPLOAD_FOLDER", os.path.join(data_dir, "uploads"))
     )
 
+    raw_volume = os.environ.get("GALLON_VOLUME_LITERS", "19").strip()
+    try:
+        gallon_volume_liters = max(1.0, float(raw_volume))
+    except ValueError:
+        gallon_volume_liters = 19.0
+
     return {
         "SECRET_KEY": os.environ.get(
             "SECRET_KEY", "dev-office-gallon-tracker-key-change-in-prod"
@@ -40,4 +46,5 @@ def build_config_dict() -> dict:
         "DUPLICATE_COOLDOWN_SECONDS": int(
             os.environ.get("DUPLICATE_COOLDOWN_SECONDS", 60)
         ),
+        "GALLON_VOLUME_LITERS": gallon_volume_liters,
     }

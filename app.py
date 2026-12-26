@@ -24,6 +24,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.utils import secure_filename
 
+from analytics import calculate_consumption_analytics
 from config import WIB, build_config_dict
 from db import close_db, format_db_timestamp, get_db, init_db, now_wib
 
@@ -375,7 +376,23 @@ def create_app(test_config: dict | None = None) -> Flask:
     def index():
         db = get_db()
         state = calculate_rotation_state(db)
-        return render_template("dashboard.html", **state)
+        analytics_data = calculate_consumption_analytics(
+            db,
+            gallon_liters=app.config.get("GALLON_VOLUME_LITERS", 19.0),
+            next_employee=state["next_employee"],
+        )
+        return render_template("dashboard.html", **state, analytics=analytics_data)
+
+    @app.get("/analytics")
+    def analytics():
+        db = get_db()
+        state = calculate_rotation_state(db)
+        analytics_data = calculate_consumption_analytics(
+            db,
+            gallon_liters=app.config.get("GALLON_VOLUME_LITERS", 19.0),
+            next_employee=state["next_employee"],
+        )
+        return render_template("analytics.html", analytics=analytics_data)
 
     @app.route("/purchase", methods=["GET", "POST"])
     def purchase():

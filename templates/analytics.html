@@ -1,0 +1,236 @@
+{% extends "base.html" %}
+{% block title %}Water Insights — Office Gallon Tracker{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+  <div>
+    <h1 class="h4 fw-bold mb-0">Water Consumption Insights</h1>
+    <p class="text-muted small mb-0">
+      Based on <strong>{{ analytics.gallon_liters_label }} L</strong> per gallon across <strong>{{ analytics.active_employee_count }}</strong> active member{{ '' if analytics.active_employee_count == 1 else 's' }}.
+    </p>
+  </div>
+  <a href="{{ url_for('index') }}" class="btn btn-outline-secondary btn-sm rounded-3">
+    <i class="bi bi-arrow-left me-1"></i> Dashboard
+  </a>
+</div>
+
+{% if not analytics.has_enough_data %}
+  <div class="card border-0 rounded-4 shadow-sm p-4 p-sm-5 text-center mb-4">
+    <div class="text-brand display-5 mb-2"><i class="bi bi-graph-up-arrow"></i></div>
+    <h2 class="h5 fw-bold">Not Enough Data Yet</h2>
+    <p class="text-muted mb-3">{{ analytics.insufficient_reason }}</p>
+    <div class="small text-muted mb-3">
+      Recorded so far: <strong>{{ analytics.total_purchases }}</strong> gallon{{ '' if analytics.total_purchases == 1 else 's' }} ({{ analytics.total_liters_purchased }} L)
+    </div>
+    <div>
+      <a href="{{ url_for('purchase') }}" class="btn btn-brand rounded-3 px-4">Record Purchase</a>
+    </div>
+  </div>
+{% else %}
+  <!-- Refill Forecast Hero Card -->
+  <div class="card border-0 rounded-4 shadow-sm mb-4 overflow-hidden">
+    <div class="card-body p-4">
+      <div class="row align-items-center g-3">
+        <div class="col-12 col-md-7">
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <span class="badge rounded-pill {% if analytics.forecast_status == 'overdue' %}bg-danger-subtle text-danger{% elif analytics.forecast_status == 'due_soon' %}bg-warning-subtle text-warning-emphasis{% else %}status-pill-next{% endif %} fw-semibold px-3 py-1">
+              {{ analytics.forecast_status_label }}
+            </span>
+            <span class="badge rounded-pill bg-light text-secondary border fw-normal">
+              Confidence: {{ analytics.confidence_label }}
+            </span>
+            {% if analytics.trend_direction != 'insufficient' %}
+              <span class="badge rounded-pill bg-light text-dark border fw-normal">
+                <i class="bi {% if analytics.trend_direction == 'faster' %}bi-arrow-up-right text-warning{% elif analytics.trend_direction == 'slower' %}bi-arrow-down-right text-success{% else %}bi-dash text-brand{% endif %} me-1"></i>
+                {{ analytics.trend_label }}
+              </span>
+            {% endif %}
+          </div>
+
+          <div class="text-muted small">Estimated Next Gallon Refill</div>
+          <h2 class="h3 fw-bold mb-1 text-brand">{{ analytics.predicted_next_display }}</h2>
+          <p class="mb-0 text-muted small">
+            <strong class="text-dark">{{ analytics.countdown_label }}</strong>
+            &middot; Forecast cycle: <strong>{{ analytics.predicted_days_per_gallon }} days/gallon</strong> (EWMA)
+            {% if analytics.next_employee %}
+              &middot; Next buyer: <strong class="text-dark">{{ analytics.next_employee.name }}</strong>
+            {% endif %}
+          </p>
+        </div>
+
+        <div class="col-12 col-md-5">
+          <div class="bg-light rounded-3 p-3">
+            <div class="d-flex justify-content-between small mb-1">
+              <span class="text-muted">Est. Current Gallon</span>
+              <strong class="text-dark">{{ analytics.estimated_remaining_liters }} L left ({{ analytics.estimated_remaining_pct }}%)</strong>
+            </div>
+            <div class="progress forecast-progress rounded-pill" role="progressbar" aria-valuenow="{{ analytics.estimated_remaining_pct }}" aria-valuemin="0" aria-valuemax="100">
+              <div
+                class="progress-bar {% if analytics.forecast_status == 'overdue' %}bg-danger{% elif analytics.forecast_status == 'due_soon' %}bg-warning{% else %}bg-brand-fill{% endif %}"
+                style="width: {{ analytics.estimated_remaining_pct }}%;"
+              ></div>
+            </div>
+            <div class="d-flex justify-content-between text-muted small mt-1">
+              <span>{{ analytics.elapsed_days }} days elapsed</span>
+              <span>{{ analytics.gallon_liters_label }} L capacity</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4 Key Consumption Metrics -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+      <div class="card border-0 rounded-4 shadow-xs h-100">
+        <div class="card-body p-3">
+          <div class="text-muted small mb-1"><i class="bi bi-hourglass-split text-brand me-1"></i>Avg Gallon Life</div>
+          <div class="h4 fw-bold mb-0">{{ analytics.avg_days_per_gallon }} days</div>
+          <div class="text-muted small">Range: {{ analytics.min_days_per_gallon }}–{{ analytics.max_days_per_gallon }}d &middot; Med: {{ analytics.median_days_per_gallon }}d</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-6 col-lg-3">
+      <div class="card border-0 rounded-4 shadow-xs h-100">
+        <div class="card-body p-3">
+          <div class="text-muted small mb-1"><i class="bi bi-droplet-fill text-brand me-1"></i>Team Intake</div>
+          <div class="h4 fw-bold mb-0">{{ analytics.team_liters_per_day }} L/day</div>
+          <div class="text-muted small">{{ analytics.team_liters_per_week }} L / week</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-6 col-lg-3">
+      <div class="card border-0 rounded-4 shadow-xs h-100">
+        <div class="card-body p-3">
+          <div class="text-muted small mb-1"><i class="bi bi-cup-straw text-brand me-1"></i>Per Person / Day</div>
+          <div class="h4 fw-bold mb-0">
+            {% if analytics.liters_per_person_per_day is not none %}
+              {{ analytics.liters_per_person_per_day }} L
+            {% else %}
+              N/A
+            {% endif %}
+          </div>
+          <div class="text-muted small">
+            {% if analytics.ml_per_person_per_day is not none %}
+              {{ analytics.ml_per_person_per_day }} ml (~{{ analytics.glasses_per_person_per_day }} glasses)
+            {% else %}
+              No active members
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-6 col-lg-3">
+      <div class="card border-0 rounded-4 shadow-xs h-100">
+        <div class="card-body p-3">
+          <div class="text-muted small mb-1"><i class="bi bi-calendar-month text-brand me-1"></i>Monthly Pace</div>
+          <div class="h4 fw-bold mb-0">{{ analytics.gallons_per_month }} gal</div>
+          <div class="text-muted small">{{ analytics.total_liters_consumed }} L finished &middot; {{ analytics.total_liters_purchased }} L bought</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Days Between Refills Bar Chart -->
+  <div class="card border-0 rounded-4 shadow-sm mb-4">
+    <div class="card-header bg-white border-bottom px-4 py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div>
+        <h2 class="h6 fw-bold mb-0">Days Between Refills</h2>
+        <p class="text-muted small mb-0">Each bar shows how long 1 gallon ({{ analytics.gallon_liters_label }} L) lasted before the next purchase.</p>
+      </div>
+      <span class="small text-muted">
+        <span class="avg-legend-line me-1"></span>Avg: {{ analytics.avg_days_per_gallon }} days
+      </span>
+    </div>
+    <div class="card-body p-4">
+      <div class="insight-chart-wrap position-relative">
+        <div class="insight-avg-line" style="bottom: {{ analytics.avg_line_pct }}%;" title="Average: {{ analytics.avg_days_per_gallon }} days"></div>
+        <div class="d-flex align-items-end justify-content-around gap-2 insight-chart-bars h-100">
+          {% for bar in analytics.intervals_chart %}
+            <div class="insight-bar-col d-flex flex-column align-items-center justify-content-end h-100 flex-fill" title="{{ bar.from_date }} → {{ bar.to_date }} ({{ bar.buyer_name }}): {{ bar.days }} days ({{ bar.liters_per_day }} L/day)">
+              <div class="small fw-semibold text-dark mb-1 insight-bar-value">{{ bar.days }}d</div>
+              <div class="insight-bar rounded-top-3 w-100" style="height: {{ bar.height_pct }}%;"></div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="d-flex justify-content-around gap-2 mt-2">
+        {% for bar in analytics.intervals_chart %}
+          <div class="text-center text-muted insight-bar-label flex-fill text-truncate" title="Refilled on {{ bar.to_date }} by {{ bar.buyer_name }}">
+            {{ bar.to_date }}
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+{% endif %}
+
+<!-- Bottom Row: Purchases per Employee & Monthly Summary -->
+{% if analytics.total_purchases > 0 %}
+  <div class="row g-4 mb-4">
+    <div class="col-12 col-lg-7">
+      <div class="card border-0 rounded-4 shadow-sm h-100">
+        <div class="card-header bg-white border-bottom px-4 py-3">
+          <h2 class="h6 fw-bold mb-0">Purchases by Employee</h2>
+          <p class="text-muted small mb-0">Quick fairness check across all recorded gallons.</p>
+        </div>
+        <div class="card-body p-4 d-flex flex-column gap-3">
+          {% for emp in analytics.employee_breakdown %}
+            <div>
+              <div class="d-flex justify-content-between align-items-center small mb-1">
+                <span class="fw-semibold text-dark">
+                  {{ emp.name }}
+                  {% if not emp.is_active %}
+                    <span class="badge bg-secondary-subtle text-secondary ms-1 fw-normal">Inactive</span>
+                  {% endif %}
+                </span>
+                <span class="text-muted">
+                  <strong class="text-dark">{{ emp.purchase_count }}</strong> gal ({{ emp.liters }} L) &middot; {{ emp.share_pct }}%
+                </span>
+              </div>
+              <div class="progress rounded-pill" style="height: 10px;">
+                <div class="progress-bar bg-brand-fill rounded-pill" role="progressbar" style="width: {{ emp.share_pct }}%;" aria-valuenow="{{ emp.share_pct }}" aria-valuemin="0" aria-valuemax="100"></div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12 col-lg-5">
+      <div class="card border-0 rounded-4 shadow-sm h-100">
+        <div class="card-header bg-white border-bottom px-4 py-3">
+          <h2 class="h6 fw-bold mb-0">Monthly Volume</h2>
+          <p class="text-muted small mb-0">Last {{ analytics.monthly_breakdown|length }} active month{{ '' if analytics.monthly_breakdown|length == 1 else 's' }}.</p>
+        </div>
+        <div class="card-body p-4 d-flex flex-column gap-3">
+          {% for month in analytics.monthly_breakdown %}
+            <div>
+              <div class="d-flex justify-content-between small mb-1">
+                <span class="fw-semibold text-dark">{{ month.month_label }}</span>
+                <span class="text-muted"><strong class="text-dark">{{ month.count }}</strong> gal ({{ month.liters }} L)</span>
+              </div>
+              <div class="progress rounded-pill" style="height: 10px;">
+                <div class="progress-bar bg-info rounded-pill" role="progressbar" style="width: {{ month.width_pct }}%;" aria-valuenow="{{ month.width_pct }}" aria-valuemin="0" aria-valuemax="100"></div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+{% endif %}
+
+<!-- Methodology Note -->
+<div class="alert bg-white border rounded-4 shadow-xs small text-muted mb-0">
+  <i class="bi bi-lightbulb text-brand me-1"></i>
+  <strong>How this estimate works:</strong>
+  Daily intake per person uses calendar days across active members (including weekends/holidays).
+  Next refill forecasts use an <strong>Exponentially Weighted Moving Average (EWMA, &alpha;=0.4)</strong> so newer habits weigh more heavily than older purchases.
+  Accuracy improves automatically as more purchases are logged. Gallon capacity defaults to 19 L (configurable via <code>GALLON_VOLUME_LITERS</code>).
+</div>
+{% endblock %}
